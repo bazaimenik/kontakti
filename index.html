@@ -441,9 +441,91 @@
   @media (prefers-reduced-motion: reduce){
     *{ transition: none !important; }
   }
+  .lock-screen{
+    position: fixed;
+    inset: 0;
+    background: var(--kraft);
+    background-image: repeating-linear-gradient(0deg, rgba(0,0,0,0.02) 0px, rgba(0,0,0,0.02) 1px, transparent 1px, transparent 3px);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    z-index: 50;
+    padding: 20px;
+  }
+
+  .lock-screen[hidden]{ display:none; }
+
+  .lock-card{
+    background: var(--card);
+    border-radius: var(--r-md);
+    box-shadow: 3px 4px 0 var(--stack1), 6px 8px 0 var(--stack2), 6px 8px 16px rgba(30,20,10,0.2);
+    padding: 32px 28px;
+    max-width: 340px;
+    width: 100%;
+    text-align: center;
+  }
+
+  .lock-card .masthead-icon{ width: 40px; height: 40px; margin: 0 auto 14px; display:block; }
+  .lock-card h2{
+    font-family: 'Special Elite', monospace;
+    font-size: 22px;
+    margin: 0 0 6px;
+    color: var(--ink);
+  }
+  .lock-card p{
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin: 0 0 18px;
+  }
+  .lock-card input{
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px dashed var(--ink-faint);
+    border-radius: var(--r-sm);
+    background: #fff;
+    font-family: 'Courier Prime', monospace;
+    font-size: 15px;
+    color: var(--ink);
+    text-align: center;
+    margin-bottom: 12px;
+  }
+  .lock-card input:focus-visible{
+    outline: none;
+    border-style: solid;
+    border-color: var(--margin);
+  }
+  .lock-card .lock-error{
+    color: var(--margin);
+    font-size: 13px;
+    min-height: 16px;
+    margin-bottom: 10px;
+  }
+  .lock-card button{
+    width: 100%;
+  }
 </style>
 </head>
 <body>
+
+<div class="lock-screen" id="lockScreen">
+  <div class="lock-card">
+    <svg class="masthead-icon" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <rect x="6" y="10" width="24" height="24" rx="2" fill="#FBF6E8" stroke="#2B2318" stroke-width="2"/>
+      <rect x="22" y="6" width="12" height="9" rx="1.5" fill="#B3433B"/>
+      <line x1="10" y1="19" x2="26" y2="19" stroke="#2B2318" stroke-width="1.3"/>
+      <line x1="10" y1="24" x2="26" y2="24" stroke="#2B2318" stroke-width="1.3"/>
+      <line x1="10" y1="29" x2="20" y2="29" stroke="#2B2318" stroke-width="1.3"/>
+    </svg>
+    <h2>Imenik</h2>
+    <p>Uloguj se da pristupiš imeniku.</p>
+    <form id="lockForm">
+      <input type="email" id="lockEmail" placeholder="Email" autocomplete="username" autofocus>
+      <input type="password" id="lockInput" placeholder="Lozinka" autocomplete="current-password">
+      <div class="lock-error" id="lockError"></div>
+      <button type="submit" class="btn btn-primary" id="lockSubmit">Uđi</button>
+    </form>
+  </div>
+</div>
 
 <div class="wrap">
   <header>
@@ -626,19 +708,71 @@
     });
   }
 
+  function unlockApp(){
+    document.getElementById('lockScreen').hidden = true;
+    loadContacts();
+  }
+
+  const lockForm = document.getElementById('lockForm');
+  const lockEmail = document.getElementById('lockEmail');
+  const lockInput = document.getElementById('lockInput');
+  const lockError = document.getElementById('lockError');
+  const lockSubmit = document.getElementById('lockSubmit');
+
+  const storedToken = sessionStorage.getItem('imenik_access_token');
+  if (storedToken){
+    unlockApp();
+  }
+
+  lockForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    lockError.textContent = '';
+    lockSubmit.disabled = true;
+    try{
+      const res = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=password', {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ email: lockEmail.value.trim(), password: lockInput.value })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.access_token){
+        lockError.textContent = 'Pogrešan email ili lozinka.';
+        lockInput.value = '';
+        lockSubmit.disabled = false;
+        return;
+      }
+      sessionStorage.setItem('imenik_access_token', data.access_token);
+      unlockApp();
+    } catch(e){
+      lockError.textContent = 'Greška pri prijavi. Proveri konekciju.';
+      lockSubmit.disabled = false;
+    }
+  });
+
   function supaHeaders(){
+    const token = sessionStorage.getItem('imenik_access_token') || SUPABASE_KEY;
     return {
       'apikey': SUPABASE_KEY,
-      'Authorization': 'Bearer ' + SUPABASE_KEY,
+      'Authorization': 'Bearer ' + token,
       'Content-Type': 'application/json'
     };
   }
+
 
   async function loadContacts(){
     try{
       const res = await fetch(TABLE_URL + '?select=*&order=prezime.asc', {
         headers: supaHeaders()
       });
+      if (res.status === 401){
+        sessionStorage.removeItem('imenik_access_token');
+        document.getElementById('lockScreen').hidden = false;
+        lockError.textContent = 'Sesija je istekla, uloguj se ponovo.';
+        return;
+      }
       if (!res.ok) throw new Error('fetch failed');
       contacts = await res.json();
     } catch(e){
@@ -767,8 +901,6 @@
   });
 
   searchInput.addEventListener('input', render);
-
-  loadContacts();
 })();
 </script>
 
