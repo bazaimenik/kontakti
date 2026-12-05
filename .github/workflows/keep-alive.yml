@@ -1,0 +1,20 @@
+name: Keep Supabase active
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        run: |
+          for i in 1 2 3; do
+            curl --fail --silent --show-error \
+              "https://ovcecgghkcwuyxmmudxu.supabase.co/rest/v1/kontakti?select=id&limit=1" \
+              -H "apikey: sb_publishable_gerfVysP-9tfktTfYxAL4Q_z7fwzDdC" \
+              -o /dev/null
+            sleep 5
+          done
