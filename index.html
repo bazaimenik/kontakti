@@ -807,7 +807,9 @@
         password: lockInput.value
       });
       if (error){
-        lockError.textContent = 'Pogrešan email ili lozinka.';
+        lockError.textContent = (error.message === 'Invalid login credentials')
+          ? 'Pogrešan email ili lozinka.'
+          : 'Greška: ' + error.message;
         lockInput.value = '';
         lockSubmit.disabled = false;
         return;
@@ -825,7 +827,7 @@
       }
       unlockApp();
     } catch(err){
-      lockError.textContent = 'Greška pri prijavi. Proveri konekciju.';
+      lockError.textContent = 'Greška pri prijavi: ' + (err && err.message ? err.message : 'proveri konekciju.');
       lockSubmit.disabled = false;
     }
   });
